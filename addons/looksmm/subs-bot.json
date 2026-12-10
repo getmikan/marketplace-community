@@ -5,10 +5,10 @@
     "ru": "Бот подписчиков"
   },
   "description": {
-    "en": "A subscribers' Telegram bot built on mikan's official bot: a menu of your own as a tree of screens, broadcasts to everyone who started the bot, automatic messages with buttons, icons and coloured buttons, your own screen texts. No database of its own: everything is kept in the panel.",
-    "ru": "Telegram-бот подписчиков на основе официального бота mikan: своё меню деревом разделов, рассылка всем, кто запускал бота, автосообщения с кнопками, иконки и цветные кнопки, свои тексты экранов. Без своей базы: всё хранится в панели."
+    "en": "Telegram subscriber menus by status and tariff, broadcasts with attachments, and notifications triggered by mikan webhooks. Subscribers can copy their link or connect a device by QR code.",
+    "ru": "Меню по статусу и тарифу подписчика, рассылки с вложениями и уведомления по вебхукам mikan. Подписку можно скопировать кнопкой или подключить по QR-коду."
   },
-  "version": "1.0.4",
+  "version": "2.0.1",
   "protocol": 2,
   "kind": "bot",
   "mode": "http",
@@ -16,27 +16,25 @@
     "bot",
     "users:read",
     "users:write",
-    "users:all",
     "billing:invoice",
-    "events",
     "kv",
     "ui"
   ],
   "resources": {
-    "mem_mb": 128
+    "mem_mb": 256
   },
   "image": "ghcr.io/looksmm/mikan-subs-bot",
-  "digest": "sha256:e3104798deee1890c57a7835f3891cae333c8e6a5356c251a44953ce1c6e033f",
-  "min_panel": "0.5.1.0",
+  "digest": "sha256:26ba595f9858e32df0b6101fe4629b9c2e66e982802d2af693cbba9101cc1a13",
+  "min_panel": "0.5.3.0",
   "homepage": "https://github.com/looksmm/mikan-subs-bot",
   "repo": "github.com/looksmm/mikan-subs-bot",
   "repo_id": 1419675928,
   "stars": 3,
-  "downloads": 300,
+  "downloads": 320,
   "previous": {
-    "version": "1.0.2",
-    "digest": "sha256:84cf3eb2dd7e1f26fbc999fb55258625ec5af9729a27fc846879847ee36091fa"
+    "version": "1.0.4",
+    "digest": "sha256:e3104798deee1890c57a7835f3891cae333c8e6a5356c251a44953ce1c6e033f"
   },
   "added_at": 1792012907,
-  "updated_at": 1792022275
+  "updated_at": 1796876052
 }
