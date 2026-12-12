@@ -8,7 +8,7 @@
     "en": "Telegram subscriber menus by status and tariff, broadcasts with attachments, and notifications triggered by mikan webhooks. Subscribers can copy their link or connect a device by QR code.",
     "ru": "Меню по статусу и тарифу подписчика, рассылки с вложениями и уведомления по вебхукам mikan. Подписку можно скопировать кнопкой или подключить по QR-коду."
   },
-  "version": "2.0.1",
+  "version": "2.0.2",
   "protocol": 2,
   "kind": "bot",
   "mode": "http",
@@ -24,17 +24,17 @@
     "mem_mb": 256
   },
   "image": "ghcr.io/looksmm/mikan-subs-bot",
-  "digest": "sha256:26ba595f9858e32df0b6101fe4629b9c2e66e982802d2af693cbba9101cc1a13",
+  "digest": "sha256:2812e0de7af544a0be73f3525907a22e27be8fa0c951c40566b4e7238ea1988f",
   "min_panel": "0.5.3.0",
   "homepage": "https://github.com/looksmm/mikan-subs-bot",
   "repo": "github.com/looksmm/mikan-subs-bot",
   "repo_id": 1419675928,
   "stars": 3,
-  "downloads": 330,
+  "downloads": 360,
   "previous": {
-    "version": "1.0.4",
-    "digest": "sha256:e3104798deee1890c57a7835f3891cae333c8e6a5356c251a44953ce1c6e033f"
+    "version": "2.0.1",
+    "digest": "sha256:26ba595f9858e32df0b6101fe4629b9c2e66e982802d2af693cbba9101cc1a13"
   },
   "added_at": 1792012907,
-  "updated_at": 1796876052
+  "updated_at": 1797048982
 }
