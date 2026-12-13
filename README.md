@@ -68,7 +68,7 @@ Check the published index by hand:
 
 ```sh
 curl -fsSLO https://github.com/getmikan/marketplace-community/releases/latest/download/index.json
-curl -fsSLO https://github.com/getmikan/marketplace-community/releases/latest/download/index.json.sig
+curl -fsSLO https://github.com/getmikan/marketplace-community/releases/latest/download/index.json.sig2
 go run github.com/getmikan/marketplace/cmd/community@latest verify index.json
 ```
 
