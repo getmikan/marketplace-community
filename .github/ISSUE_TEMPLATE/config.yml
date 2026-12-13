@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 🍊 mikan panel
+    url: https://github.com/Miroshka000/mikan/issues/new/choose
+    about: Problems with mikan itself. Supported only on a server with nothing but mikan on it.
+  - name: 🧩 Official addons
+    url: https://github.com/getmikan/marketplace/issues/new/choose
+    about: Payment methods and the Telegram bot from the mikan catalog.
