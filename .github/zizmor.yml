@@ -1,0 +1,7 @@
+# Every action is held to a commit, actions/* and github/* too: a tag can be moved, a
+# commit cannot.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin
