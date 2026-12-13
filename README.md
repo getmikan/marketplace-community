@@ -31,10 +31,10 @@ digest, permissions) in `addons/`.
 3. Add the topic **`mikan-addon`** to the repository.
 
 Three times a day, at about 03:00, 11:00 and 19:00 UTC, the indexer searches for the topic
-(a run can come late, so it may take longer). A new repository gets a pull request here;
-once a maintainer merges it, the addon shows in every panel. While the pull request is open
-it follows your new releases. After the merge, new releases go in by themselves, except when
-they need a person again:
+(GitHub can delay or skip a scheduled run, so it may take longer). A new repository gets a
+pull request here; once a maintainer merges it, the addon shows in every panel. While the
+pull request is open it follows your new releases. After the merge, new releases go in by
+themselves, except when they need a person again:
 
 | Change in your release | What happens |
 |---|---|
