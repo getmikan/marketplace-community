@@ -10,6 +10,11 @@ name: sync
 # only the publish job has it, as a secret of the "registry" environment, which deploys from
 # main alone. Each job builds the indexer itself: neither runs a file the other made.
 #
+# Both jobs run on main alone, a manual run too, dry or not. The indexer commits on top of
+# the branch the run was started on and moves main to that commit, which goes through when
+# the branch is ahead of main: a run on another branch would put its unreviewed commits on
+# main. Off main, the registry environment's rule would refuse the publish job anyway.
+#
 # Every action is pinned to a commit (the comment is the version it was), so that a moved
 # tag cannot change what runs; dependabot (.github/dependabot.yml) proposes the updates.
 # No job takes a cache (setup-go cache: false): a cache another run wrote could put its
@@ -35,7 +40,7 @@ permissions: {}
 jobs:
   sync:
     # A push to main is a merge: nothing to sync, only the index to publish.
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write # the sync's commit on main and the branches of its pull requests
@@ -73,9 +78,9 @@ jobs:
   publish:
     needs: sync
     # After a sync that went through, and alone on a push (the sync is skipped then); never
-    # on a dry run.
+    # on a dry run. The sync is skipped off main too, so the branch is checked here again.
     if: >-
-      !cancelled() && inputs.dry_run != true &&
+      !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true &&
       (needs.sync.result == 'success' || needs.sync.result == 'skipped')
     runs-on: ubuntu-24.04
     environment: registry
