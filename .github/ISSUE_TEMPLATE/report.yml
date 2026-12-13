@@ -1,0 +1,44 @@
+name: 🚩 Report an addon
+description: An addon that should be taken out of the registry, or a listing that is wrong
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > ⛔ **Community addons are not mikan's: mikan does not review or support them.** For help with an addon, open an issue in its author's repository.
+        > mikan itself is supported only on a server with nothing but mikan on it.
+        >
+        > ⛔ **Аддоны сообщества — не аддоны mikan: mikan их не проверяет и не поддерживает.** С вопросами по аддону — в репозиторий его автора.
+        > Сам mikan поддерживается только на сервере, где нет ничего, кроме mikan.
+
+        Report here an addon that should be revoked (stolen code, malware, a broken promise) or a listing that is wrong or out of date.
+  - type: input
+    id: repo
+    attributes:
+      label: Addon repository
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+  - type: input
+    id: addon-id
+    attributes:
+      label: Addon id
+      description: If the repository has several addons.
+  - type: dropdown
+    id: reason
+    attributes:
+      label: What is wrong
+      options:
+        - Stolen or copied code
+        - Malware, or theft of data or tokens
+        - It does something it does not declare
+        - The listing is wrong or out of date
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What the addon does and how you found out. Links, lines of code and screenshots help.
+    validations:
+      required: true
