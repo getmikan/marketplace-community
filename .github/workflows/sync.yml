@@ -4,12 +4,16 @@ name: sync
 # mikan-addon topic, commits what may go in by itself and opens pull requests for the rest.
 # Then, and on every merge to main, a changed registry is published as a signed index.json.
 # Commits and pull requests made with GITHUB_TOKEN start no workflow, so the release runs
-# here, in the same job, after the sync.
+# here, in a job after the sync.
+#
+# The sync reads what third-party authors publish, so the registry's key is not in its job:
+# only the publish job has it, as a secret of the "registry" environment, which deploys from
+# main alone. Each job builds the indexer itself: neither runs a file the other made.
 #
 # Every action is pinned to a commit (the comment is the version it was), so that a moved
 # tag cannot change what runs; dependabot (.github/dependabot.yml) proposes the updates.
-# The job takes no cache (setup-go cache: false): a cache another run wrote could put its
-# files into the indexer that commits to main and holds the key.
+# No job takes a cache (setup-go cache: false): a cache another run wrote could put its
+# files into an indexer that commits to main or holds the key.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -26,16 +30,19 @@ concurrency:
   group: community-sync
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   sync:
+    # A push to main is a merge: nothing to sync, only the index to publish.
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the sync's commit on main and the branches of its pull requests
+      pull-requests: write # the pull requests for what needs a person
     steps:
       # The indexer commits and opens pull requests through the API with GITHUB_TOKEN, not
-      # with git, and the registry is public to pull: the checkouts keep no credentials.
+      # with git: the checkouts keep no credentials.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           path: registry
@@ -54,7 +61,6 @@ jobs:
         run: go build -o "$RUNNER_TEMP/community" ./cmd/community
 
       - name: Sync
-        if: github.event_name != 'push'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -63,10 +69,39 @@ jobs:
           flags=()
           if [ "$DRY_RUN" = "true" ]; then flags+=(-dry-run); fi
           "$RUNNER_TEMP/community" sync -root registry -registry "$GITHUB_REPOSITORY" -base "$base" "${flags[@]}"
-          git -C registry pull --ff-only --quiet
+
+  publish:
+    needs: sync
+    # After a sync that went through, and alone on a push (the sync is skipped then); never
+    # on a dry run.
+    if: >-
+      !cancelled() && inputs.dry_run != true &&
+      (needs.sync.result == 'success' || needs.sync.result == 'skipped')
+    runs-on: ubuntu-24.04
+    environment: registry
+    permissions:
+      contents: write # the release with the index
+    steps:
+      # main as it is now: the sync may have committed to it.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: main
+          path: registry
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          repository: getmikan/marketplace
+          path: marketplace
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: marketplace/go.mod
+          cache: false
+      - name: Build the indexer
+        working-directory: marketplace
+        run: go build -o "$RUNNER_TEMP/community" ./cmd/community
 
       - name: Build the signed index
-        if: inputs.dry_run != true
         env:
           MARKETPLACE_COMMUNITY_KEY: ${{ secrets.MARKETPLACE_COMMUNITY_KEY }}
         run: |
@@ -74,7 +109,6 @@ jobs:
           "$RUNNER_TEMP/community" verify dist/index.json
 
       - name: Publish when it changed
-        if: inputs.dry_run != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
