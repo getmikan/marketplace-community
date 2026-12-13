@@ -30,23 +30,34 @@ digest, permissions) in `addons/`.
    cannot be taken over by whoever gets your repository later.
 3. Add the topic **`mikan-addon`** to the repository.
 
-Every hour the indexer searches for the topic. A new repository gets a pull request here;
-once a maintainer merges it, the addon shows in every panel. After that, new releases go in
-by themselves, except when they need a person again:
+Every hour the indexer searches for the topic (GitHub can delay or skip a scheduled run, so
+it may take longer). A new repository gets a pull request here; once a maintainer merges it,
+the addon shows in every panel. While the pull request is open it follows your new releases.
+After the merge, new releases go in by themselves, except when they need a person again:
 
 | Change in your release | What happens |
 |---|---|
-| a new build (digest), same key, same permissions or narrower | goes in within the hour |
+| a new build (digest), same key, same permissions or narrower | goes in at the next run |
 | another signing key, signed now when it was not, or no longer signed | pull request |
 | the repository renamed or moved to another owner | pull request |
 | a new permission `users:all` or `users:grant` | pull request |
 | a new addon id | pull request |
-| an addon no longer in the release | removed within the hour |
-| the repository archived, made private, deleted, or given the topic `noindex` | all its addons removed within the hour |
+| an addon no longer in the release | removed at the next run |
+| the repository archived, made private, deleted, or given the topic `noindex` | all its addons removed at the next run |
 
-An id belongs to the first repository merged with it; the ids of the official catalog and
-`telegram` are never a community addon's. Payment adapters are not accepted here: money
-goes only through the official ones.
+An id belongs to the first repository merged with it, or asked for in an open pull request;
+the ids of the official catalog and `telegram` are never a community addon's. Payment
+adapters are not accepted here: money goes only through the official ones.
+
+**Not listed?** Open the latest run of the
+[`sync` workflow](https://github.com/getmikan/marketplace-community/actions/workflows/sync.yml):
+its summary has a row for every repository with the topic and says why one was skipped (no
+release with `mikan-addon.json`, an entry that fails the checks, an id taken, `noindex`, a
+template, revoked, turned down).
+
+A maintainer who turns a repository down closes its pull request with the label `rejected`:
+no pull request is opened for it again until the label comes off or the pull request is
+reopened. A pull request closed without the label is opened again by the next run.
 
 ## Revoked addons
 
