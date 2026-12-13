@@ -6,10 +6,8 @@ name: sync
 # index.json. Commits and pull requests made with GITHUB_TOKEN start no workflow, so the
 # release runs here, in a job after the sync.
 #
-# GitHub starts scheduled runs late under load and drops many (an hourly schedule ran one to
-# three times a day), so the maintainers also start the sync at about the same times from
-# outside, by workflow_dispatch: the schedule is the fallback. When both come, the
-# concurrency group queues the second run, which finds nothing left to do.
+# GitHub can start a scheduled run late or skip it (the hourly schedule this had ran about
+# every twelve hours); a maintainer can start a run by hand, with Run workflow.
 #
 # The sync reads what third-party authors publish, so the registry's key is not in its job:
 # only the publish job has it, as a secret of the "registry" environment, which deploys from
