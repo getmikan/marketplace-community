@@ -1,0 +1,16 @@
+# The workflows pin every action to a commit; a pin does not move on its own, so dependabot
+# proposes the new commit (and the version beside it) weekly, all of them in one pull request.
+# Only a release a week old is proposed: a hijacked one is usually found and pulled sooner.
+# The cooldown does not hold back security updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
