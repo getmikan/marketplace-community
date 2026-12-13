@@ -8,7 +8,9 @@ name: sync
 #
 # The sync reads what third-party authors publish, so the registry's key is not in its job:
 # only the publish job has it, as a secret of the "registry" environment, which deploys from
-# main alone. Each job builds the indexer itself: neither runs a file the other made.
+# main alone. Each job builds the indexer itself: neither runs a file the other made. Both
+# build it from main of getmikan/marketplace, named rather than left to the default branch:
+# main is the branch the marketplace's rules guard.
 #
 # Both jobs run on main alone, a manual run too, dry or not. The indexer commits on top of
 # the branch the run was started on and moves main to that commit, which goes through when
@@ -55,6 +57,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: getmikan/marketplace
+          ref: main
           path: marketplace
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -96,6 +99,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: getmikan/marketplace
+          ref: main
           path: marketplace
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
