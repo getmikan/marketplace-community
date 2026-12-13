@@ -5,6 +5,11 @@ name: sync
 # Then, and on every merge to main, a changed registry is published as a signed index.json.
 # Commits and pull requests made with GITHUB_TOKEN start no workflow, so the release runs
 # here, in the same job, after the sync.
+#
+# Every action is pinned to a commit (the comment is the version it was), so that a moved
+# tag cannot change what runs; dependabot (.github/dependabot.yml) proposes the updates.
+# The job takes no cache (setup-go cache: false): a cache another run wrote could put its
+# files into the indexer that commits to main and holds the key.
 on:
   schedule:
     - cron: "17 * * * *"
@@ -29,17 +34,21 @@ jobs:
   sync:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      # The indexer commits and opens pull requests through the API with GITHUB_TOKEN, not
+      # with git, and the registry is public to pull: the checkouts keep no credentials.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           path: registry
-      - uses: actions/checkout@v5
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: getmikan/marketplace
           path: marketplace
-      - uses: actions/setup-go@v6
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: marketplace/go.mod
-          cache-dependency-path: marketplace/go.sum
+          cache: false
       - name: Build the indexer
         working-directory: marketplace
         run: go build -o "$RUNNER_TEMP/community" ./cmd/community
