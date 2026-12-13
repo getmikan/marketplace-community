@@ -8,7 +8,7 @@
     "en": "Visual menu builder with interactive preview, tariff-segmented broadcasts, automations, reliable webhooks with DLQ, and built-in anti-abuse protection for mikan.",
     "ru": "Конструктор меню с интерактивным превью, сегментированные рассылки, автосообщения, вебхуки с очередью повторов (DLQ) и встроенная защита от флуда для панели mikan."
   },
-  "version": "1.8.2",
+  "version": "1.11.0",
   "protocol": 2,
   "kind": "bot",
   "mode": "http",
@@ -24,17 +24,17 @@
     "mem_mb": 256
   },
   "image": "ghcr.io/ikzoti/mikan-tg-bot",
-  "digest": "sha256:fd6a9028dd2da6f4121485546c6da28d3a33a580c12b86f45e4d41fbb0e37e88",
+  "digest": "sha256:a02000c855c355ec79086a6d1f3a984777a129ceed108edadd04800857961d2e",
   "min_panel": "0.5.3.1",
   "homepage": "https://github.com/ikzoti/mikan-tg-bot",
   "repo": "github.com/ikzoti/mikan-tg-bot",
   "repo_id": 1493776616,
   "stars": 0,
-  "downloads": 34,
+  "downloads": 42,
   "previous": {
-    "version": "1.7.0",
-    "digest": "sha256:4bfae2a8c6fd8312f0897d8461fb2d6215a9beed53cd5bb15614bce3cc3521ca"
+    "version": "1.8.2",
+    "digest": "sha256:fd6a9028dd2da6f4121485546c6da28d3a33a580c12b86f45e4d41fbb0e37e88"
   },
   "added_at": 1797171591,
-  "updated_at": 1797173788
+  "updated_at": 1797187636
 }
