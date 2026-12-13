@@ -1,10 +1,15 @@
 name: sync
 
-# Every hour: the indexer reads the authors' releases again, finds new repositories by the
-# mikan-addon topic, commits what may go in by itself and opens pull requests for the rest.
-# Then, and on every merge to main, a changed registry is published as a signed index.json.
-# Commits and pull requests made with GITHUB_TOKEN start no workflow, so the release runs
-# here, in a job after the sync.
+# Three times a day: the indexer reads the authors' releases again, finds new repositories
+# by the mikan-addon topic, commits what may go in by itself and opens pull requests for the
+# rest. Then, and on every merge to main, a changed registry is published as a signed
+# index.json. Commits and pull requests made with GITHUB_TOKEN start no workflow, so the
+# release runs here, in a job after the sync.
+#
+# GitHub starts scheduled runs late under load and drops many (an hourly schedule ran one to
+# three times a day), so the maintainers also start the sync at about the same times from
+# outside, by workflow_dispatch: the schedule is the fallback. When both come, the
+# concurrency group queues the second run, which finds nothing left to do.
 #
 # The sync reads what third-party authors publish, so the registry's key is not in its job:
 # only the publish job has it, as a secret of the "registry" environment, which deploys from
@@ -23,7 +28,7 @@ name: sync
 # files into an indexer that commits to main or holds the key.
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "17 3,11,19 * * *" # 03:17, 11:17 and 19:17 UTC
   push:
     branches: [main]
   workflow_dispatch:
