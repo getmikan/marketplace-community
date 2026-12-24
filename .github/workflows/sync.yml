@@ -184,20 +184,15 @@ jobs:
             | "latest=\(.latestRelease.tagName // "")",
               "v3=\([.latestRelease, .releases.nodes[] | select(. != null and (.isDraft | not) and .root.nodes + .next.nodes != [])][0].tagName // "")"
           ' >> "$GITHUB_OUTPUT"
-      - name: Read the last release
+      - name: Read the last index of protocol 2
         id: previous
         env:
           GH_TOKEN: ${{ github.token }}
           LATEST: ${{ steps.last.outputs.latest }}
-          LATEST_V3: ${{ steps.last.outputs.v3 }}
         run: |
-          mkdir previous previous-v3
+          mkdir previous
           if ! gh release download "$LATEST" --repo "$GITHUB_REPOSITORY" --dir previous --pattern index.json --pattern index.json.sig2; then
             echo "::warning::the index of protocol 2 of the last release could not be read: it is published anew"
-          fi
-          if [ -n "$LATEST_V3" ]; then
-            gh release download "$LATEST_V3" --repo "$GITHUB_REPOSITORY" --dir previous-v3 --pattern '*index.v3.json*' \
-              --pattern 'addon.*' --pattern 'publisher.*' --pattern 'manifest.*'
           fi
 
       - name: Build the indexer of protocol 2
@@ -217,9 +212,27 @@ jobs:
           fi
           echo "content=$content" >> "$GITHUB_OUTPUT"
 
+      # From here on for v3, also after a failure above.
+      - name: Read the last registry of protocol v3
+        id: previous-v3
+        if: ${{ !cancelled() && steps.last.outputs.v3 != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST_V3: ${{ steps.last.outputs.v3 }}
+        run: |
+          mkdir previous-v3
+          read_with() { # patterns of the root
+            gh release download "$LATEST_V3" --repo "$GITHUB_REPOSITORY" --dir previous-v3 --clobber \
+              --pattern 'addon.*' --pattern 'publisher.*' --pattern 'manifest.*' "$@"
+          }
+          # Of the root and the one next to it (see below) an upload that broke off may have left one
+          # that does not download.
+          read_with --pattern '*index.v3.json*' ||
+            { sleep 5; read_with --pattern 'index.v3.json*'; } ||
+            { sleep 20; read_with --pattern 'next.index.v3.json*'; }
       - name: Build the indexer of protocol v3
         id: indexer-v3
-        if: ${{ !cancelled() && steps.previous.outcome == 'success' && (steps.last.outputs.v3 != '' || inputs.first_v3) }}
+        if: ${{ !cancelled() && (steps.previous-v3.outcome == 'success' || steps.last.outcome == 'success' && steps.last.outputs.v3 == '' && inputs.first_v3) }}
         run: go -C marketplace/addons build -o "$RUNNER_TEMP/registry" ./cmd/registry
       - name: Build the signed registry of protocol v3
         id: v3
@@ -251,12 +264,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LATEST: ${{ steps.last.outputs.latest }}
           LATEST_V3: ${{ steps.last.outputs.v3 }}
+          READ_V3: ${{ steps.previous-v3.outcome }}
           V2: ${{ steps.v2.outputs.content }}
           V3: ${{ steps.v3.outputs.content }}
         run: |
+          v3=()
+          if [ -n "$V3" ]; then
+            v3=(dist-v3/*)
+          elif [ "$READ_V3" = "success" ]; then
+            v3=(previous-v3/*)
+          fi
+
           due=false
           if [ "$V2" = "changed" ] || [ "$V3" = "changed" ]; then due=true; fi
-          if [ -n "$LATEST_V3" ] && [ "$LATEST_V3" != "$LATEST" ]; then due=true; fi # the last release has lost v3
+          if [ "${#v3[@]}" -gt 0 ] && [ "$LATEST_V3" != "$LATEST" ]; then due=true; fi # the last release has lost v3
 
           if [ "$due" = "false" ]; then
             echo "nothing new to publish"
@@ -282,11 +303,10 @@ jobs:
           # An index of protocol 2 that lists the same goes on byte for byte.
           v2=previous
           if [ "$V2" = "changed" ]; then v2=dist; fi
-          files=("$v2/index.json" "$v2/index.json.sig2")
-          if [ -n "$V3" ]; then
-            files+=(dist-v3/*)
-          elif [ -n "$LATEST_V3" ]; then
-            files+=(previous-v3/*)
+          # What is revoked in it does not wait for a registry of v3 that cannot be read. Servers keep the
+          # root they have, and the next run that reads it puts it into a release again.
+          if [ -n "$LATEST_V3" ] && [ "${#v3[@]}" = 0 ]; then
+            echo "::error::this release goes out without the registry of protocol v3: the files of $LATEST_V3 could not be read"
           fi
           sha="$(git -C registry rev-parse HEAD)"
           tag="index-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
@@ -294,7 +314,7 @@ jobs:
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$sha" \
             --title "Community index $tag" --latest \
             --notes "Community addons are not reviewed by mikan. See the README." \
-            "${files[@]}"
+            "$v2/index.json" "$v2/index.json.sig2" "${v3[@]}"
 
   # What is out, as a server reads it, whatever the jobs before made of it. This job is red while
   # there is still time to do something about it.
