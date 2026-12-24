@@ -1,0 +1,42 @@
+name: ⛔ Revoke my addon, a version or a key
+description: For the author of an addon of protocol v3 whose key leaked or whose version must not run any more
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. **Do not put a private key, a token or the way to use a vulnerability here:** what must stop running and since when is enough.
+        **Issue публичный. Не пишите сюда закрытый ключ, токены и способ использовать уязвимость:** достаточно того, что и с какого времени нужно остановить.
+
+        A maintainer checks that you own the repository. A panel suspends what is revoked by itself once it reads the new index, and tells its admin the reason you give here.
+        To report somebody else's addon, use the other form.
+  - type: input
+    id: ref
+    attributes:
+      label: Addon
+      description: Its `ref`, as in the manifest. For a key, the namespace is enough.
+      placeholder: owner/name
+    validations:
+      required: true
+  - type: dropdown
+    id: what
+    attributes:
+      label: What to revoke
+      options:
+        - One version
+        - Every version below the one named
+        - The whole addon
+        - The key that signs my addons
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version, or fingerprint of the key
+      description: Which version, or the oldest one that may run. For a key, its fingerprint, `SHA256:…`.
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: One or two sentences for the admins who have it installed, at most 500 characters.
+    validations:
+      required: true

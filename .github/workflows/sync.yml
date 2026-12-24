@@ -1,22 +1,36 @@
 name: sync
 
-# Three times a day: the indexer reads the authors' releases again, finds new repositories
-# by the mikan-addon topic, commits what may go in by itself and opens pull requests for the
-# rest. Then, and on every merge to main, a changed registry is published as a signed
-# index.json. Commits and pull requests made with GITHUB_TOKEN start no workflow, so the
-# release runs here, in a job after the sync.
+# Three times a day: the indexers read the authors' releases again, find new repositories by
+# the mikan-addon topic, commit what may go in by itself and open pull requests for the rest.
+# Then, and on every merge to main, the registry is published. There are two of it in one
+# release, each with an indexer of its own: that of protocol 2, a signed index.json, and that
+# of protocol v3, a signed root (index.v3.json) with the files it leads to. Commits and pull
+# requests made with GITHUB_TOKEN start no workflow, so the release runs here, in a job after
+# the sync.
+#
+# The root of v3 holds for seven days: it is signed anew on every run, whatever has changed and
+# whether the sync went through or not. Neither registry waits for the other. What of one
+# cannot be made is taken from the last release as it is, and the run is red.
+#
+# v3 is out from the first run a maintainer starts with first_v3. Until then its sync runs and
+# nothing of it is published.
+#
+# With a file v2-frozen in main, nothing new of protocol 2 is taken in: its index goes out
+# with the addons it has, and with what is added to revoked.json.
 #
 # GitHub can start a scheduled run late or skip it (the hourly schedule this had ran about
 # every twelve hours); a maintainer can start a run by hand, with Run workflow.
 #
 # The sync reads what third-party authors publish, so the registry's key is not in its job:
 # only the publish job has it, as a secret of the "registry" environment, which deploys from
-# main alone. Each job builds the indexer itself: neither runs a file the other made. Both
-# build it from main of getmikan/marketplace, named rather than left to the default branch:
-# main is the branch the marketplace's rules guard.
+# main alone. Each job builds the indexers itself: neither runs a file the other made. All
+# build them from main of getmikan/marketplace, named rather than left to the default branch:
+# main is the branch the marketplace's rules guard. For the same reason what a job runs is
+# written out here and not in a script of this repository: GITHUB_TOKEN, which the sync job may
+# commit to main with, cannot change a workflow, and could change a script.
 #
-# Both jobs run on main alone, a manual run too, dry or not. The indexer commits on top of
-# the branch the run was started on and moves main to that commit, which goes through when
+# All jobs run on main alone, a manual run too, dry or not. The indexers commit on top of
+# the branch the run was started on and move main to that commit, which goes through when
 # the branch is ahead of main: a run on another branch would put its unreviewed commits on
 # main. Off main, the registry environment's rule would refuse the publish job anyway.
 #
@@ -35,6 +49,10 @@ on:
         description: "Print what the sync would do, change nothing"
         type: boolean
         default: false
+      first_v3:
+        description: "The very first release of the registry of protocol v3"
+        type: boolean
+        default: false
 
 concurrency:
   group: community-sync
@@ -44,14 +62,14 @@ permissions: {}
 
 jobs:
   sync:
-    # A push to main is a merge: nothing to sync, only the index to publish.
+    # A push to main is a merge: nothing to sync, only the registry to publish.
     if: github.event_name != 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # the sync's commit on main and the branches of its pull requests
+      contents: write # the sync's commits on main and the branches of its pull requests
       pull-requests: write # the pull requests for what needs a person
     steps:
-      # The indexer commits and opens pull requests through the API with GITHUB_TOKEN, not
+      # The indexers commit and open pull requests through the API with GITHUB_TOKEN, not
       # with git: the checkouts keep no credentials.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,15 +81,45 @@ jobs:
           ref: main
           path: marketplace
           persist-credentials: false
+      # The module of v3 names a patch release of Go, which the one of protocol 2 is built with
+      # as well.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: marketplace/go.mod
+          go-version-file: marketplace/addons/go.mod
           cache: false
-      - name: Build the indexer
-        working-directory: marketplace
-        run: go build -o "$RUNNER_TEMP/community" ./cmd/community
+      - name: Build the indexer of protocol 2
+        run: go -C marketplace build -o "$RUNNER_TEMP/community" ./cmd/community
 
-      - name: Sync
+      - name: Sync protocol 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -e registry/v2-frozen ]; then
+            echo "::notice::the registry of protocol 2 is frozen: it takes nothing new in"
+            exit 0
+          fi
+          base="$(git -C registry rev-parse HEAD)"
+          flags=()
+          if [ "$DRY_RUN" = "true" ]; then flags+=(-dry-run); fi
+          "$RUNNER_TEMP/community" sync -root registry -registry "$GITHUB_REPOSITORY" -base "$base" "${flags[@]}"
+
+      # From here on for v3, also after a failure above.
+      - name: Build the indexer of protocol v3
+        id: indexer-v3
+        if: ${{ !cancelled() }}
+        run: go -C marketplace/addons build -o "$RUNNER_TEMP/registry" ./cmd/registry
+      # main as it is now: the sync above may have committed to it, and a commit on top of the
+      # old one would be refused.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: main
+        if: ${{ !cancelled() }}
+        with:
+          ref: main
+          path: registry
+          persist-credentials: false
+      - name: Sync protocol v3
+        if: ${{ !cancelled() && steps.indexer-v3.outcome == 'success' && steps.main.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -79,19 +127,18 @@ jobs:
           base="$(git -C registry rev-parse HEAD)"
           flags=()
           if [ "$DRY_RUN" = "true" ]; then flags+=(-dry-run); fi
-          "$RUNNER_TEMP/community" sync -root registry -registry "$GITHUB_REPOSITORY" -base "$base" "${flags[@]}"
+          "$RUNNER_TEMP/registry" sync -root registry -registry "$GITHUB_REPOSITORY" -base "$base" "${flags[@]}"
 
   publish:
     needs: sync
-    # After a sync that went through, and alone on a push (the sync is skipped then); never
-    # on a dry run. The sync is skipped off main too, so the branch is checked here again.
-    if: >-
-      !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true &&
-      (needs.sync.result == 'success' || needs.sync.result == 'skipped')
+    # After the sync, one that failed too: main is then as the last commit left it. Alone on a
+    # push (the sync is skipped then); never on a dry run. The sync is skipped off main too, so
+    # the branch is checked here again.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true }}
     runs-on: ubuntu-24.04
     environment: registry
     permissions:
-      contents: write # the release with the index
+      contents: write # the release with the registry
     steps:
       # main as it is now: the sync may have committed to it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,36 +154,234 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: marketplace/go.mod
+          go-version-file: marketplace/addons/go.mod
           cache: false
-      - name: Build the indexer
-        working-directory: marketplace
-        run: go build -o "$RUNNER_TEMP/community" ./cmd/community
 
-      - name: Build the signed index
+      # The files of v3 come from the last release, or from the newest that has them: a run from
+      # before v3 can be started again for 30 days and puts out a release without them. The
+      # number of the root must go on from the one servers have seen.
+      - name: Find the last release
+        id: last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # shellcheck disable=SC2016 # the variables are GraphQL's
+          query='
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) {
+                latestRelease { ...files }
+                releases(first: 30, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...files } }
+              }
+            }
+            fragment files on Release {
+              tagName
+              isDraft
+              root: releaseAssets(first: 1, name: "index.v3.json") { nodes { name } }
+              next: releaseAssets(first: 1, name: "next.index.v3.json") { nodes { name } }
+            }'
+          gh api graphql -f query="$query" -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" --jq '
+            .data.repository
+            | "latest=\(.latestRelease.tagName // "")",
+              "v3=\([.latestRelease, .releases.nodes[] | select(. != null and (.isDraft | not) and .root.nodes + .next.nodes != [])][0].tagName // "")"
+          ' >> "$GITHUB_OUTPUT"
+      - name: Read the last index of protocol 2
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.last.outputs.latest }}
+        run: |
+          mkdir previous
+          if ! gh release download "$LATEST" --repo "$GITHUB_REPOSITORY" --dir previous --pattern index.json --pattern index.json.sig2; then
+            echo "::warning::the index of protocol 2 of the last release could not be read: it is published anew"
+          fi
+
+      - name: Build the indexer of protocol 2
+        run: go -C marketplace build -o "$RUNNER_TEMP/community" ./cmd/community
+      - name: Build the signed index of protocol 2
+        id: v2
         env:
           MARKETPLACE_COMMUNITY_KEY: ${{ secrets.MARKETPLACE_COMMUNITY_KEY }}
         run: |
           "$RUNNER_TEMP/community" build -root registry -out dist
           "$RUNNER_TEMP/community" verify dist/index.json
+          # An index from before the registry's key has no index.json.sig2: it is published once
+          # again, signed so, though nothing changed (mikan 0.5.1.1 reads only that one).
+          content=changed
+          if [ -f previous/index.json.sig2 ] && [ "$("$RUNNER_TEMP/community" same dist/index.json previous/index.json)" = "same" ]; then
+            content=same
+          fi
+          echo "content=$content" >> "$GITHUB_OUTPUT"
 
-      - name: Publish when it changed
+      # From here on for v3, also after a failure above.
+      - name: Read the last registry of protocol v3
+        id: previous-v3
+        if: ${{ !cancelled() && steps.last.outputs.v3 != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          LATEST_V3: ${{ steps.last.outputs.v3 }}
         run: |
-          mkdir previous
-          if gh release download --repo "$GITHUB_REPOSITORY" --pattern index.json --dir previous 2>/dev/null; then
-            # An index from before the registry's key has no index.json.sig2: it is published once
-            # again, signed so, though nothing changed (mikan 0.5.1.1 reads only that one).
-            signed="$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -cx 'index.json.sig2' || true)"
-            if [ "$signed" = 1 ] && [ "$("$RUNNER_TEMP/community" same dist/index.json previous/index.json)" = "same" ]; then
-              echo "index unchanged"
-              exit 0
-            fi
+          mkdir previous-v3
+          read_with() { # patterns of the root
+            gh release download "$LATEST_V3" --repo "$GITHUB_REPOSITORY" --dir previous-v3 --clobber \
+              --pattern 'addon.*' --pattern 'publisher.*' --pattern 'manifest.*' "$@"
+          }
+          # Of the root and the one next to it (see below) an upload that broke off may have left one
+          # that does not download.
+          read_with --pattern '*index.v3.json*' ||
+            { sleep 5; read_with --pattern 'index.v3.json*'; } ||
+            { sleep 20; read_with --pattern 'next.index.v3.json*'; }
+      - name: Build the indexer of protocol v3
+        id: indexer-v3
+        if: ${{ !cancelled() && (steps.previous-v3.outcome == 'success' || steps.last.outcome == 'success' && steps.last.outputs.v3 == '' && inputs.first_v3) }}
+        run: go -C marketplace/addons build -o "$RUNNER_TEMP/registry" ./cmd/registry
+      - name: Build the signed registry of protocol v3
+        id: v3
+        if: ${{ !cancelled() && steps.indexer-v3.outcome == 'success' }}
+        env:
+          MARKETPLACE_COMMUNITY_KEY: ${{ secrets.MARKETPLACE_COMMUNITY_KEY }}
+          LATEST_V3: ${{ steps.last.outputs.v3 }}
+          FIRST: ${{ inputs.first_v3 }}
+        run: |
+          registry="$RUNNER_TEMP/registry"
+          # A run that broke off while it replaced the root leaves one that does not go with its
+          # signature. The same root lies next to it under another name then (see below).
+          if [ -n "$LATEST_V3" ] && ! "$registry" same previous-v3/index.v3.json previous-v3/index.v3.json; then
+            echo "::warning::the root of $LATEST_V3 was half replaced: going on from the one put next to it"
+            cp previous-v3/next.index.v3.json previous-v3/index.v3.json
+            cp previous-v3/next.index.v3.json.sig previous-v3/index.v3.json.sig
+          fi
+          flags=()
+          if [ "$FIRST" = "true" ]; then flags+=(-first); fi
+          "$registry" build -root registry -previous previous-v3 -out dist-v3 "${flags[@]}"
+          "$registry" verify dist-v3
+          content="$("$registry" same dist-v3/index.v3.json previous-v3/index.v3.json)"
+          echo "content=$content" >> "$GITHUB_OUTPUT"
+
+      # V2 and V3 are "same", "changed", or empty for what could not be made.
+      - name: Publish
+        if: ${{ !cancelled() && steps.previous.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.last.outputs.latest }}
+          LATEST_V3: ${{ steps.last.outputs.v3 }}
+          READ_V3: ${{ steps.previous-v3.outcome }}
+          V2: ${{ steps.v2.outputs.content }}
+          V3: ${{ steps.v3.outputs.content }}
+        run: |
+          v3=()
+          if [ -n "$V3" ]; then
+            v3=(dist-v3/*)
+          elif [ "$READ_V3" = "success" ]; then
+            v3=(previous-v3/*)
+          fi
+
+          due=false
+          if [ "$V2" = "changed" ] || [ "$V3" = "changed" ]; then due=true; fi
+          if [ "${#v3[@]}" -gt 0 ] && [ "$LATEST_V3" != "$LATEST" ]; then due=true; fi # the last release has lost v3
+
+          if [ "$due" = "false" ]; then
+            echo "nothing new to publish"
+            if [ "$V3" != "same" ]; then exit 0; fi
+            # The new root goes into the last release in place of the old one. GitHub takes the
+            # two files one at a time, each by deleting the old one first: a run that breaks off
+            # there would leave no root to go on from. So they lie there by another name before.
+            mkdir next
+            cp dist-v3/index.v3.json next/next.index.v3.json
+            cp dist-v3/index.v3.json.sig next/next.index.v3.json.sig
+            upload() {
+              for pause in 5 20 0; do
+                if gh release upload "$LATEST" --repo "$GITHUB_REPOSITORY" --clobber "$@"; then return 0; fi
+                sleep "$pause"
+              done
+              return 1
+            }
+            upload next/next.index.v3.json next/next.index.v3.json.sig
+            upload dist-v3/index.v3.json dist-v3/index.v3.json.sig
+            exit 0
+          fi
+
+          # An index of protocol 2 that lists the same goes on byte for byte.
+          v2=previous
+          if [ "$V2" = "changed" ]; then v2=dist; fi
+          # What is revoked in it does not wait for a registry of v3 that cannot be read. Servers keep the
+          # root they have, and the next run that reads it puts it into a release again.
+          if [ -n "$LATEST_V3" ] && [ "${#v3[@]}" = 0 ]; then
+            echo "::error::this release goes out without the registry of protocol v3: the files of $LATEST_V3 could not be read"
           fi
           sha="$(git -C registry rev-parse HEAD)"
           tag="index-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          # The release is a draft until all its files are there: gh sees to it.
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$sha" \
             --title "Community index $tag" --latest \
             --notes "Community addons are not reviewed by mikan. See the README." \
-            dist/index.json dist/index.json.sig2
+            "$v2/index.json" "$v2/index.json.sig2" "${v3[@]}"
+
+  # What is out, as a server reads it, whatever the jobs before made of it. This job is red while
+  # there is still time to do something about it.
+  watch:
+    needs: [sync, publish]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: getmikan/marketplace
+          ref: main
+          path: marketplace
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: marketplace/addons/go.mod
+          cache: false
+      - name: The registry of protocol v3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          names="$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          if ! grep -q 'index\.v3\.json' <<< "$names"; then
+            echo "::notice::the registry of protocol v3 is not published yet"
+            exit 0
+          fi
+          go -C marketplace/addons build -o "$RUNNER_TEMP/registry" ./cmd/registry
+          mkdir published
+          gh release download --repo "$GITHUB_REPOSITORY" --dir published
+          "$RUNNER_TEMP/registry" verify published
+          expires="$(jq -r .expires published/index.v3.json)"
+          if [ $(($(date -d "$expires" +%s) - $(date +%s))) -lt $((3 * 86400)) ]; then
+            echo "::error::the root of the registry ends at $expires, in less than three days: no run has signed a new one"
+            exit 1
+          fi
+      # Another repository signs it every day, and nobody there may see that it has stopped.
+      - name: The freshness of the catalog of protocol v3
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CATALOG: getmikan/marketplace
+        run: |
+          names="$(gh release view --repo "$CATALOG" --json assets --jq '.assets[].name')"
+          floor="$(jq .seq marketplace/addons/root-floor.v3.json)"
+          if ! grep -qx 'index\.v3\.json' <<< "$names" && [ "$floor" = 0 ]; then
+            echo "::notice::the catalog of protocol v3 is not published yet"
+            exit 0
+          fi
+          mkdir catalog
+          gh release download --repo "$CATALOG" --dir catalog --pattern timestamp.v3.json
+          signed="$(jq .seq catalog/timestamp.v3.json)" # the second it was signed in
+          if [ $(($(date +%s) - signed)) -gt $((2 * 86400)) ]; then
+            echo "::error::the freshness of the catalog was signed $(date -u -d "@$signed" +%FT%TZ), over two days ago: look at the workflow timestamp of $CATALOG"
+            exit 1
+          fi
+
+  # GitHub switches the schedule of a public repository off after 60 days without activity, unless
+  # somebody switches it on again, and a week later the root of v3 is out of date everywhere.
+  keep:
+    if: ${{ github.event_name != 'push' && github.ref == 'refs/heads/main' && inputs.dry_run != true }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # enables this workflow
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/sync.yml/enable"
