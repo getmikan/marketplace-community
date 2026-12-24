@@ -1,0 +1,20 @@
+{
+  "format": 3,
+  "ref": "ikzoti/mikan-tg-bot-v3",
+  "repo": "github.com/ikzoti/mikan-tg-bot-v3",
+  "repo_id": 1510270479,
+  "owner_id": 290532368,
+  "versions": [
+    {
+      "version": "3.1.0",
+      "manifest_sha256": "b02c3cd95c6d2ffb22953e6056b87783f19ae921a0c7212c12b427096c1c04c0",
+      "manifest_sig": "KYIYyL5Gv8yS4kgjW3rL3kIRN14pDsavRAzhtED7bNInNyBmvnGmJJv47XDOcC/w456rRqoB+P3ZLjp/TXE+Ag==",
+      "digest": "sha256:d6511a7c74d700a3106a04d62b9939858c9905a5998dabe36988ce3cba54865c",
+      "published_at": "2026-12-24T22:12:42Z",
+      "source": {
+        "repo": "github.com/ikzoti/mikan-tg-bot-v3",
+        "commit": "3081ef3ac72bcd4539a69b1be67d852a26a83128"
+      }
+    }
+  ]
+}
