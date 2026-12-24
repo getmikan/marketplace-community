@@ -1,0 +1,3 @@
+# The manifests under v3/ are signed, byte for byte as their authors uploaded them: no checkout may
+# change a line ending in them.
+v3/** -text

@@ -1,0 +1,54 @@
+name: check
+
+# Says of a pull request whether the registry of protocol v3 could be released with it: every
+# signature, key and rule is looked at again, and an addon that is published may not be gone
+# without a word in v3/revoked.json, for servers stop what is gone. The pull requests of the
+# indexer start no workflow (GITHUB_TOKEN opens them), and it has checked them so itself: this
+# is for what a person changes.
+#
+# The indexer comes from main of getmikan/marketplace, as in sync.yml, and a pull request is
+# only data to it. There is no key here, and none is needed.
+on:
+  pull_request:
+    paths:
+      - "v3/**"
+      - ".github/workflows/check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  registry-v3:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: registry
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: getmikan/marketplace
+          ref: main
+          path: marketplace
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: marketplace/addons/go.mod
+          cache: false
+      - run: go -C marketplace/addons build -o "$RUNNER_TEMP/registry" ./cmd/registry
+      - name: Check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          names="$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          if grep -qx 'index\.v3\.json' <<< "$names"; then
+            mkdir previous
+            gh release download --repo "$GITHUB_REPOSITORY" --dir previous
+            flags+=(-previous previous)
+          fi
+          "$RUNNER_TEMP/registry" check -root registry "${flags[@]}"
